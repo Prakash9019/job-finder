@@ -53,7 +53,7 @@ The checked-in `profile.json` is configured for early-career Full Stack, Backend
 The one-day posting filter uses calendar-day precision, not an exact rolling 24-hour timestamp. Search engines may also omit dates or return stale listings, so verify each opening at its original job page before applying.
 
 ## Change what it searches for
-Edit `profile.json` → `searches`. Each run uses `searches_per_run` lines (default 2) and moves on to the next lines in the following run, so all 16 lines are covered every 2 days while staying inside Groq's free daily tokens. Write them like Google searches, e.g. `site:naukri.com .NET technical lead Hyderabad`.
+Edit `profile.json` → `searches`. Each run uses `searches_per_run` lines (default 2) and rotates through the LinkedIn and other-portal query groups. A remote-site query is added to the 8 PM run. The current profile has 14 focused query lines; the four scheduled slots cycle through the LinkedIn and portal queries, while remote queries rotate across days. Write them like Google searches, e.g. `site:naukri.com full stack developer 1-2 years Hyderabad`.
 
 ## How the schedule works
 GitHub often runs cron jobs late or skips them. So the workflow checks **every hour from 10:11 AM to 11:11 PM IST**. Each check reads the run log in your live `jobs.json` and runs the agent only if the current slot hasn't run yet today:
