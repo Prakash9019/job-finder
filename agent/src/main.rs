@@ -346,12 +346,16 @@ fn has_word(text: &str, word: &str) -> bool {
 
 fn title_matches_target(title: &str, targets: &[String]) -> bool {
     let title = title.to_lowercase();
-    targets.iter().any(|target| title.contains(&target.to_lowercase()))
+    targets
+        .iter()
+        .any(|target| title.contains(&target.to_lowercase()))
 }
 
 fn title_has_exclusion(title: &str, exclusions: &[String]) -> bool {
     let title = title.to_lowercase();
-    exclusions.iter().any(|term| has_word(&title, &term.to_lowercase()))
+    exclusions
+        .iter()
+        .any(|term| has_word(&title, &term.to_lowercase()))
 }
 
 /// Reject explicit minimum experience requirements above the candidate's configured cap.
@@ -360,7 +364,8 @@ fn requires_too_much_experience(text: &str, max_years: f32) -> bool {
     let text = text.to_lowercase();
     let max_years = max_years.floor().max(0.0) as u32;
 
-    let range_re = Regex::new(r"\b(\d{1,2})\s*(?:-|–|to)\s*(\d{1,2})\s*(?:years?|yrs?)\b").unwrap();
+    let range_re =
+        Regex::new(r"\b(\d{1,2})\s*(?:-|–|to)\s*(\d{1,2})\s*(?:years?|yrs?)\b").unwrap();
     if let Some(c) = range_re.captures(&text) {
         let minimum: u32 = c[1].parse().unwrap_or(0);
         if minimum > max_years {
@@ -369,21 +374,31 @@ fn requires_too_much_experience(text: &str, max_years: f32) -> bool {
     }
 
     let explicit_re = Regex::new(
-        r"\b(?:minimum|min\.?|at least|requires?|requiring|need(?:s)?|must have|with)\s+(?:of\s+)?(\d{1,2})\s*\+?\s*(?:years?|yrs?)\s*(?:of\s+)?(?:relevant\s+)?(?:experience|exp)?\b"
-    ).unwrap();
-    if explicit_re.captures(&text).is_some_and(|c| c[1].parse::<u32>().unwrap_or(0) > max_years) {
+        r"\b(?:minimum|min\.?|at least|requires?|requiring|need(?:s)?|must have|with)\s+(?:of\s+)?(\d{1,2})\s*\+?\s*(?:years?|yrs?)\s*(?:of\s+)?(?:relevant\s+)?(?:experience|exp)?\b",
+    )
+    .unwrap();
+    if explicit_re
+        .captures(&text)
+        .is_some_and(|c| c[1].parse::<u32>().unwrap_or(0) > max_years)
+    {
         return true;
     }
 
     let experience_re = Regex::new(
-        r"\b(\d{1,2})\s*\+?\s*(?:years?|yrs?)\s*(?:of\s+)?(?:relevant\s+)?(?:experience|exp)\b"
-    ).unwrap();
-    if experience_re.captures(&text).is_some_and(|c| c[1].parse::<u32>().unwrap_or(0) > max_years) {
+        r"\b(\d{1,2})\s*\+?\s*(?:years?|yrs?)\s*(?:of\s+)?(?:relevant\s+)?(?:experience|exp)\b",
+    )
+    .unwrap();
+    if experience_re
+        .captures(&text)
+        .is_some_and(|c| c[1].parse::<u32>().unwrap_or(0) > max_years)
+    {
         return true;
     }
 
     let plus_re = Regex::new(r"\b(\d{1,2})\s*\+\s*(?:years?|yrs?)\b").unwrap();
-    plus_re.captures(&text).is_some_and(|c| c[1].parse::<u32>().unwrap_or(0) > max_years)
+    plus_re
+        .captures(&text)
+        .is_some_and(|c| c[1].parse::<u32>().unwrap_or(0) > max_years)
 }
 
 fn passes_profile_filters(profile: &Profile, job: &Job) -> bool {
@@ -394,7 +409,9 @@ fn passes_profile_filters(profile: &Profile, job: &Job) -> bool {
     let target_ok = profile.target_title_keywords.is_empty()
         || title_matches_target(&title, &profile.target_title_keywords);
     let title_excluded = title_has_exclusion(&title, &profile.exclude_title_keywords);
-    let company_excluded = profile.exclude_company_keywords.iter()
+    let company_excluded = profile
+        .exclude_company_keywords
+        .iter()
         .any(|term| company.contains(&term.to_lowercase()));
 
     target_ok
