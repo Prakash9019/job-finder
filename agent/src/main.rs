@@ -364,8 +364,7 @@ fn requires_too_much_experience(text: &str, max_years: f32) -> bool {
     let text = text.to_lowercase();
     let max_years = max_years.floor().max(0.0) as u32;
 
-    let range_re =
-        Regex::new(r"\b(\d{1,2})\s*(?:-|–|to)\s*(\d{1,2})\s*(?:years?|yrs?)\b").unwrap();
+    let range_re = Regex::new(r"\b(\d{1,2})\s*(?:-|–|to)\s*(\d{1,2})\s*(?:years?|yrs?)\b").unwrap();
     if let Some(c) = range_re.captures(&text) {
         let minimum: u32 = c[1].parse().unwrap_or(0);
         if minimum > max_years {
@@ -1670,16 +1669,31 @@ mod tests {
             "angular".to_string(),
         ];
         assert!(title_matches_target("Junior Software Engineer", &targets));
-        assert!(!title_has_exclusion("Junior Software Engineer", &exclusions));
-        assert!(title_has_exclusion("Senior Full Stack Engineer", &exclusions));
+        assert!(!title_has_exclusion(
+            "Junior Software Engineer",
+            &exclusions
+        ));
+        assert!(title_has_exclusion(
+            "Senior Full Stack Engineer",
+            &exclusions
+        ));
         assert!(title_has_exclusion("Software Engineer Intern", &exclusions));
         assert!(title_has_exclusion("Angular Developer", &exclusions));
-        assert!(!requires_too_much_experience("1-2 years of experience", 2.0));
+        assert!(!requires_too_much_experience(
+            "1-2 years of experience",
+            2.0
+        ));
         assert!(!requires_too_much_experience("2 years experience", 2.0));
         assert!(requires_too_much_experience("3+ years of experience", 2.0));
-        assert!(requires_too_much_experience("Minimum 4 years experience", 2.0));
+        assert!(requires_too_much_experience(
+            "Minimum 4 years experience",
+            2.0
+        ));
         assert!(requires_too_much_experience("3-5 years", 2.0));
-        assert!(!requires_too_much_experience("Experience not specified", 2.0));
+        assert!(!requires_too_much_experience(
+            "Experience not specified",
+            2.0
+        ));
     }
 
     #[test]
