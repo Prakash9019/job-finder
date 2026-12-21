@@ -32,7 +32,7 @@ See [Project Purpose, License, and Use](docs/project-purpose-and-use.md) for add
 2. **Repo secret:** Settings → Secrets and variables → Actions → New repository secret → Name `GROQ_API_KEY`.
 3. **Pages:** Settings → Pages → Source: **GitHub Actions**. The repo must be **Public**.
 4. **First run:** Actions → **Job Agent** → Run workflow (first run ~3–5 min while Rust compiles; later runs are faster thanks to caching).
-5. Open `https://sandeep-miriyala.github.io/job-finder/` → **Install app** (Android/desktop) or Share → Add to Home Screen (iPhone).
+5. Open `https://prakash9019.github.io/job-finder/` → **Install app** (Android/desktop) or Share → Add to Home Screen (iPhone).
 
 ## Project structure
 
@@ -47,8 +47,13 @@ See [Project Purpose, License, and Use](docs/project-purpose-and-use.md) for add
 | `.github/workflows/job-agent.yml` | Hourly check → runs the agent once per time slot, then deploys |
 | `.github/workflows/quality.yml` | Formatting, tests, Clippy and dependency security audit |
 
+## Candidate profile and privacy
+The checked-in `profile.json` is configured for early-career Full Stack, Backend and Applied AI roles in Hyderabad, Bengaluru, Chennai and India-eligible remote locations. It targets at most 2 years of required experience, excludes internships and senior/lead roles, and keeps the contact email and phone blank so they are not published on the public dashboard. Add contact details only if you explicitly want them included in public cover letters; this repository and GitHub Pages dashboard are public.
+
+The one-day posting filter uses calendar-day precision, not an exact rolling 24-hour timestamp. This Groq web-search agent also cannot reliably enforce the Job Watcher's exact 1-hour/2-hour cutoff or applicant-count cap because its result schema does not collect verified applicant counts or precise posting timestamps. It runs four scheduled slots per day, with a manual Run workflow option. Search engines may omit dates or return stale listings, so verify each opening at its original job page before applying.
+
 ## Change what it searches for
-Edit `profile.json` → `searches`. Each run uses `searches_per_run` lines (default 2) and moves on to the next lines in the following run, so all 16 lines are covered every 2 days while staying inside Groq's free daily tokens. Write them like Google searches, e.g. `site:naukri.com .NET technical lead Hyderabad`.
+Edit `profile.json` → `searches`. Each run uses `searches_per_run` lines (default 2) and rotates through the LinkedIn and other-portal query groups. A remote-site query is added to the 8 PM run. The current profile has 14 focused query lines; the four scheduled slots cycle through the LinkedIn and portal queries, while remote queries rotate across days. Write them like Google searches, e.g. `site:naukri.com full stack developer 1-2 years Hyderabad`.
 
 ## How the schedule works
 GitHub often runs cron jobs late or skips them. So the workflow checks **every hour from 10:11 AM to 11:11 PM IST**. Each check reads the run log in your live `jobs.json` and runs the agent only if the current slot hasn't run yet today:
@@ -95,7 +100,7 @@ Add up to 10 alerts. Good ones:
 (Google Jobs, the job box in Google search, has no free feed, so Google Alerts is the free way to get Google results.)
 
 ## Only relevant jobs
-`require_skill_match: true` drops any job whose title and summary mention none of your `core_skills` or `ai_skills`. This removes results like building architects, interior designers, sales and writing jobs. Set it to `false` to keep everything.
+The agent applies the configured title whitelist, title/company exclusions and explicit experience-cap filter before scoring. `require_skill_match: true` also drops any job whose title and summary mention none of your `core_skills` or `ai_skills`. This removes results like building architects, interior designers, sales and writing jobs. Set it to `false` to keep everything.
 
 ## Only recent jobs
 - `max_post_age_days` (default **10**) in `profile.json`: jobs posted earlier are dropped, both new ones and ones already on the dashboard. "3 days ago" style dates are turned into real dates.

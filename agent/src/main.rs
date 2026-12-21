@@ -32,6 +32,14 @@ struct Profile {
     #[serde(default)]
     phone: String,
     experience_years: f32,
+    #[serde(default = "default_max_experience_years")]
+    max_experience_years: f32,
+    #[serde(default)]
+    target_title_keywords: Vec<String>,
+    #[serde(default)]
+    exclude_title_keywords: Vec<String>,
+    #[serde(default)]
+    exclude_company_keywords: Vec<String>,
     summary: String,
     searches: Vec<String>,
     core_skills: Vec<String>,
@@ -74,6 +82,10 @@ fn default_max_post_age() -> i64 {
 
 fn default_searches_per_run() -> usize {
     2
+}
+
+fn default_max_experience_years() -> f32 {
+    2.0
 }
 
 #[derive(Serialize, Deserialize, Clone, Default)]
@@ -330,6 +342,81 @@ fn has_word(text: &str, word: &str) -> bool {
     } else {
         text.contains(word)
     }
+}
+
+fn title_matches_target(title: &str, targets: &[String]) -> bool {
+    let title = title.to_lowercase();
+    targets
+        .iter()
+        .any(|target| title.contains(&target.to_lowercase()))
+}
+
+fn title_has_exclusion(title: &str, exclusions: &[String]) -> bool {
+    let title = title.to_lowercase();
+    exclusions
+        .iter()
+        .any(|term| has_word(&title, &term.to_lowercase()))
+}
+
+/// Reject explicit minimum experience requirements above the candidate's configured cap.
+/// Unknown requirements are retained for review rather than guessed.
+fn requires_too_much_experience(text: &str, max_years: f32) -> bool {
+    let text = text.to_lowercase();
+    let max_years = max_years.floor().max(0.0) as u32;
+
+    let range_re = Regex::new(r"\b(\d{1,2})\s*(?:-|–|to)\s*(\d{1,2})\s*(?:years?|yrs?)\b").unwrap();
+    if let Some(c) = range_re.captures(&text) {
+        let minimum: u32 = c[1].parse().unwrap_or(0);
+        if minimum > max_years {
+            return true;
+        }
+    }
+
+    let explicit_re = Regex::new(
+        r"\b(?:minimum|min\.?|at least|requires?|requiring|need(?:s)?|must have|with)\s+(?:of\s+)?(\d{1,2})\s*\+?\s*(?:years?|yrs?)\s*(?:of\s+)?(?:relevant\s+)?(?:experience|exp)?\b",
+    )
+    .unwrap();
+    if explicit_re
+        .captures(&text)
+        .is_some_and(|c| c[1].parse::<u32>().unwrap_or(0) > max_years)
+    {
+        return true;
+    }
+
+    let experience_re = Regex::new(
+        r"\b(\d{1,2})\s*\+?\s*(?:years?|yrs?)\s*(?:of\s+)?(?:relevant\s+)?(?:experience|exp)\b",
+    )
+    .unwrap();
+    if experience_re
+        .captures(&text)
+        .is_some_and(|c| c[1].parse::<u32>().unwrap_or(0) > max_years)
+    {
+        return true;
+    }
+
+    let plus_re = Regex::new(r"\b(\d{1,2})\s*\+\s*(?:years?|yrs?)\b").unwrap();
+    plus_re
+        .captures(&text)
+        .is_some_and(|c| c[1].parse::<u32>().unwrap_or(0) > max_years)
+}
+
+fn passes_profile_filters(profile: &Profile, job: &Job) -> bool {
+    let title = job.title.to_lowercase();
+    let company = job.company.to_lowercase();
+    let details = format!("{} {}", job.title, job.summary);
+
+    let target_ok = profile.target_title_keywords.is_empty()
+        || title_matches_target(&title, &profile.target_title_keywords);
+    let title_excluded = title_has_exclusion(&title, &profile.exclude_title_keywords);
+    let company_excluded = profile
+        .exclude_company_keywords
+        .iter()
+        .any(|term| company.contains(&term.to_lowercase()));
+
+    target_ok
+        && !title_excluded
+        && !company_excluded
+        && !requires_too_much_experience(&details, profile.max_experience_years)
 }
 
 fn valid_email(e: &str) -> bool {
@@ -812,7 +899,7 @@ fn find_posted(text: &str) -> String {
 
 async fn groq_search(g: &Groq, query: &str, today: &str, max_age: i64) -> Result<Vec<Job>> {
     let system = "You find real, currently open job postings using web search. Search once or twice, then answer. \
-Today is TODAY. Only include jobs POSTED IN THE LAST MAXAGE DAYS; skip anything older or with no sign of being recent. \
+Today is TODAY. Only include jobs POSTED IN THE LAST MAXAGE DAYS; skip anything older or with no reliable sign of being recent. Target a candidate with at most 2 years of experience. Include full-time software engineering roles suitable for 0-2 years or entry/associate level; exclude internships, traineeships, apprenticeships, campus roles, senior, lead, staff, principal, manager, architect, SDE-II/III, and roles explicitly requiring more than 2 years. If experience is not stated, include only when the role otherwise clearly looks junior/entry-level and say the requirement is not stated in the summary. Focus on Full Stack/MERN, React/React Native/Next.js, Node.js, Backend, Python/FastAPI, Software Engineer/SDE-1, Applied AI, GenAI, LLM/RAG/Agentic AI, Computer Vision, Platform/Integration and Forward Deployed Engineer roles. Exclude .NET/C#, PHP, Angular, Flutter/Dart, iOS/Swift, Ruby, Salesforce/SAP, QA/testing and non-engineering roles. \
 Only include jobs you actually found in the search results, with the exact URL of the job posting. Never invent jobs, links or emails. \
 Results can be job pages on portals OR hiring posts by HR / recruiters (for example LinkedIn posts with #hiring). \
 For remote job sites, only include roles open to candidates in India or worldwide (skip US-only / EU-only). \
@@ -823,7 +910,7 @@ Your final answer must be ONLY this JSON, with no other text: {\"jobs\":[{\"titl
         .replace("TODAY", today)
         .replace("MAXAGE", &max_age.to_string());
     let user = format!(
-        "Search the web and list up to 10 job postings from the last {max_age} days for: {query}"
+        "Search the web and list up to 10 currently open, full-time job postings from the last {max_age} days for: {query}. Prioritize Hyderabad, Bengaluru, Chennai and India-eligible remote roles. Prefer postings with a clearly stated 0-2 years requirement."
     );
     let messages = json!([{"role":"system","content":system},{"role":"user","content":user}]);
 
@@ -1074,15 +1161,17 @@ async fn ai_score(g: &Groq, p: &Profile, j: &mut Job) {
 }
 
 async fn cover_letter(g: &Groq, p: &Profile, j: &mut Job) {
-    let contact = if p.phone.trim().is_empty() {
-        p.email.clone()
-    } else {
-        format!("{}, {}", p.phone, p.email)
+    let contact = match (p.phone.trim().is_empty(), p.email.trim().is_empty()) {
+        (false, false) => format!("{}, {}", p.phone, p.email),
+        (false, true) => p.phone.clone(),
+        (true, false) => p.email.clone(),
+        (true, true) => String::new(),
     };
-    let sign_off = if p.phone.trim().is_empty() {
-        "name and email (no phone number)"
-    } else {
-        "name, phone and email"
+    let sign_off = match (p.phone.trim().is_empty(), p.email.trim().is_empty()) {
+        (false, false) => "name, phone and email",
+        (false, true) => "name and phone",
+        (true, false) => "name and email",
+        (true, true) => "name only (no phone or email)",
     };
     let input = json!({
         "candidate": {
@@ -1332,6 +1421,15 @@ async fn main() -> Result<()> {
         found.extend(fe);
     }
 
+    // Apply the candidate's deterministic role, seniority, company and experience rules first.
+    let before_profile = found.len();
+    found.retain(|job| passes_profile_filters(&p, job));
+    println!(
+        "Candidate role/experience filters: {} of {}",
+        found.len(),
+        before_profile
+    );
+
     // Keep only recent postings. Relative dates ("3 days ago") become real dates for the dashboard.
     let today_d = now.date_naive();
     // Drop jobs that mention none of your skills (e.g. building architects, sales, writers)
@@ -1441,6 +1539,7 @@ async fn main() -> Result<()> {
     db.jobs.retain(|j| {
         (j.first_seen.is_empty() || j.first_seen >= cutoff)
             && post_age_days(&j.posted, today_d).is_none_or(|a| a <= max_age)
+            && passes_profile_filters(&p, j)
             && (!p.require_skill_match || {
                 let text = format!("{} {}", j.title, j.summary).to_lowercase();
                 p.core_skills
@@ -1560,6 +1659,43 @@ mod tests {
             ".NET Lead - Coforge"
         );
     }
+    #[test]
+    fn candidate_filters_reject_senior_internship_and_wrong_experience() {
+        let targets = vec!["software engineer".to_string(), "full stack".to_string()];
+        let exclusions = vec![
+            "senior".to_string(),
+            "lead".to_string(),
+            "intern".to_string(),
+            "angular".to_string(),
+        ];
+        assert!(title_matches_target("Junior Software Engineer", &targets));
+        assert!(!title_has_exclusion(
+            "Junior Software Engineer",
+            &exclusions
+        ));
+        assert!(title_has_exclusion(
+            "Senior Full Stack Engineer",
+            &exclusions
+        ));
+        assert!(title_has_exclusion("Software Engineer Intern", &exclusions));
+        assert!(title_has_exclusion("Angular Developer", &exclusions));
+        assert!(!requires_too_much_experience(
+            "1-2 years of experience",
+            2.0
+        ));
+        assert!(!requires_too_much_experience("2 years experience", 2.0));
+        assert!(requires_too_much_experience("3+ years of experience", 2.0));
+        assert!(requires_too_much_experience(
+            "Minimum 4 years experience",
+            2.0
+        ));
+        assert!(requires_too_much_experience("3-5 years", 2.0));
+        assert!(!requires_too_much_experience(
+            "Experience not specified",
+            2.0
+        ));
+    }
+
     #[test]
     fn validates_external_urls() {
         assert!(safe_http_url("https://jobs.example.com/role"));
